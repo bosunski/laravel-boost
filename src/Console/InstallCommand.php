@@ -21,6 +21,7 @@ use Laravel\Boost\Install\GuidelineWriter;
 use Laravel\Boost\Install\Herd;
 use Laravel\Prompts\Concerns\Colors;
 use Laravel\Prompts\Terminal;
+use ReflectionClass;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Finder\Finder;
 use Symfony\Component\Process\Process;
@@ -72,8 +73,6 @@ class InstallCommand extends Command
 
     private string $redCross;
 
-    private bool $nonInteractive = false;
-
     /** @var array<int, string>|null */
     private ?array $optFeatures = null;
 
@@ -110,7 +109,7 @@ class InstallCommand extends Command
 
         $this->projectName = config('app.name');
 
-    $this->parseCommandOptions();
+        $this->parseCommandOptions();
     }
 
     protected function displayBoostHeader(): void
@@ -390,10 +389,10 @@ class InstallCommand extends Command
                         $env = $availableEnvironments->first(fn ($env): bool => $env::class === $className);
                         $displayMethod = $config['displayMethod'];
 
-                            return $env->{$displayMethod}();
-                        }, $detectedClasses), ', ', ' & ')
-                    )
-                ))->sort();
+                        return $env->{$displayMethod}();
+                    }, $detectedClasses), ', ', ' & ')
+                )
+            ))->sort();
         }
 
         return $selectedClasses->map(fn ($className) => $availableEnvironments->first(fn ($env): bool => $env::class === $className));
@@ -474,7 +473,7 @@ class InstallCommand extends Command
 
     protected function shouldInstallStyleGuidelines(): bool
     {
-    return (bool) ($this->option('style-guidelines') ?? false);
+        return (bool) ($this->option('style-guidelines') ?? false);
     }
 
     protected function shouldInstallMcp(): bool
@@ -609,8 +608,6 @@ class InstallCommand extends Command
 
     private function parseCommandOptions(): void
     {
-        $this->nonInteractive = ! $this->input->isInteractive();
-
         $this->optFeatures = $this->explodeCsvOption($this->option('features'));
         $this->optAgents = $this->explodeCsvOption($this->option('agents'));
         $this->optMcpClients = $this->explodeCsvOption($this->option('mcp-clients'));
@@ -625,28 +622,29 @@ class InstallCommand extends Command
             return null;
         }
 
-        return array_values(array_filter(array_map(fn ($v) => strtolower(trim($v)), explode(',', $value)), fn ($v) => $v !== ''));
+        return array_values(array_filter(array_map(fn ($v) => strtolower(trim($v)), explode(',', $value)), fn ($v): bool => $v !== ''));
     }
 
     private function filterKnownFeatures(array $requested, array $allowed): Collection
     {
         $allowed = array_map('strtolower', $allowed);
-        $filtered = collect($requested)->filter(fn ($f) => in_array($f, $allowed, true))->values();
+        $filtered = collect($requested)->filter(fn ($f): bool => in_array($f, $allowed, true))->values();
 
-        return $filtered->isEmpty() ? collect($allowed ? ['mcp_server', 'ai_guidelines'] : []) : $filtered;
+        return $filtered->isEmpty() ? collect($allowed !== [] ? ['mcp_server', 'ai_guidelines'] : []) : $filtered;
     }
 
     /**
-     * @param Collection<int, CodeEnvironment> $availableEnvironments
+     * @param  Collection<int, CodeEnvironment>  $availableEnvironments
      * @return Collection<int, class-string>
      */
     private function mapNamesToEnvironmentClasses(array $names, Collection $availableEnvironments): Collection
     {
-        $normalized = collect($names)->map(fn ($n) => strtolower(trim($n)))->filter();
+        $normalized = collect($names)->map(fn ($n) => strtolower(trim((string) $n)))->filter();
 
         if ($normalized->contains('all')) {
-            return $availableEnvironments->map(fn ($env) => get_class($env));
+            return $availableEnvironments->map(fn ($env): string => $env::class);
         }
+
         if ($normalized->contains('none')) {
             return collect();
         }
@@ -655,11 +653,11 @@ class InstallCommand extends Command
             $candidates = [
                 strtolower($env->name()),
                 strtolower($env->displayName()),
-                strtolower((new \ReflectionClass($env))->getShortName()),
-                strtolower(get_class($env)),
+                strtolower((new ReflectionClass($env))->getShortName()),
+                strtolower($env::class),
             ];
 
             return $normalized->intersect($candidates)->isNotEmpty();
-        })->map(fn ($env) => get_class($env))->values();
+        })->map(fn ($env): string => $env::class)->values();
     }
 }
