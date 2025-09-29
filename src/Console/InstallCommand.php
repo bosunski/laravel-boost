@@ -141,10 +141,9 @@ class InstallCommand extends Command
     protected function collectInstallationPreferences(): void
     {
         $this->selectedBoostFeatures = $this->selectBoostFeatures();
-        $this->enforceTests = $this->option('enforce-tests') ?? $this->determineTestEnforcement(ask: false);
         $this->selectedTargetMcpClient = $this->selectTargetMcpClients();
         $this->selectedTargetAgents = $this->selectTargetAgents();
-        $this->enforceTests = $this->determineTestEnforcement(ask: false);
+        $this->enforceTests = $this->option('enforce-tests') ?? $this->determineTestEnforcement(ask: false);
     }
 
     protected function performInstallation(): void
